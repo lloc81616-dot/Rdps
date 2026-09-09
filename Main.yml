@@ -5,32 +5,45 @@ on:
 
 jobs:
   secure-rdp:
-    runs-on: windows-latest-8core # Đổi thành loại máy mạnh hơn nếu tài khoản hỗ trợ
-    timeout-minutes: 3600
+    runs-on: windows-latest
+    timeout-minutes: 360 # Tối đa 6 tiếng theo chính sách GitHub
+
     steps:
+      - name: Optimize System Performance
+        run: |
+          # Bật High Performance Power Plan
+          powercfg /s 8c5e7cd5-e85d-462f-a0a5-27456a297e08
+          
+          # Tối ưu Virtual Memory (Set Paging File)
+          $System = Get-WmiObject -Class Win32_ComputerSystem -EnableAllPrivileges
+          $System.AutomaticManagedPagefile = $False
+          $System.Put()
+          $PageFile = Get-WmiObject -Class Win32_PageFileSetting
+          if ($PageFile) {
+              $PageFile.InitialSize = 8192
+              $PageFile.MaximumSize = 16384
+              $PageFile.Put()
+          }
+
       - name: Configure Core RDP Settings
         run: |
-          # Enable Remote Desktop và tắt Network Level Authentication
+          # Enable Remote Desktop & Tắt NLA
           Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0 -Force
           Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "UserAuthentication" -Value 0 -Force
           Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "SecurityLayer" -Value 0 -Force
           
-          # Cấu hình Firewall
+          # Firewall
           netsh advfirewall firewall delete rule name="RDP-Tailscale"
           netsh advfirewall firewall add rule name="RDP-Tailscale" dir=in action=allow protocol=TCP localport=3389
           
-          # Khởi động lại dịch vụ RDP
           Restart-Service -Name TermService -Force
 
-      - name: Create RDP User with Secure Password
+      - name: Create RDP User
         run: |
           $Username = "rdpuser"
-          $Password = "P@ssw0rd12345!" # Bạn có thể đổi mật khẩu tùy ý
+          $Password = "P@ssw0rd12345!"
           
-          # Tạo tài khoản Windows mới
           New-LocalUser -Name $Username -Password (ConvertTo-SecureString $Password -AsPlainText -Force) -FullName "RDP User"
-          
-          # Thêm vào nhóm Remote Desktop Users và Administrators
           Add-LocalGroupMember -Group "Remote Desktop Users" -Member $Username
           Add-LocalGroupMember -Group "Administrators" -Member $Username
           
